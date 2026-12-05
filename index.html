@@ -84,6 +84,7 @@
       if (b.y < -20) bubbles.splice(i, 1);
     }
 
+    updateFish(dt);
     draw(size);
     requestAnimationFrame(frame);
   }
@@ -206,8 +207,139 @@
     ctx.restore();
   }
 
+
+  // ---- Sea life: seaweed, octopus, fish ----
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const fishColors = ['#ff7f50', '#ffd23f', '#ff6fa5', '#7ee081', '#b48cff'];
+  const fish = [];
+  function spawnFish(anywhere) {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    fish.push({
+      x: anywhere ? rnd(0, W) : (dir > 0 ? -80 : W + 80),
+      y: rnd(H * 0.15, H * 0.8),
+      dir, speed: rnd(30, 80), size: rnd(16, 30),
+      color: fishColors[Math.floor(Math.random() * fishColors.length)],
+      phase: Math.random() * 6
+    });
+  }
+  for (let i = 0; i < 6; i++) spawnFish(true);
+
+  function drawFish(f) {
+    ctx.save();
+    ctx.translate(f.x, f.y + Math.sin(time * 2 + f.phase) * 6);
+    ctx.scale(f.dir, 1);
+    const s = f.size, wag = Math.sin(time * 8 + f.phase) * 0.25;
+    ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#10222f';
+    ctx.fillStyle = f.color;
+    // tail
+    ctx.save(); ctx.translate(-s * 0.9, 0); ctx.rotate(wag);
+    ctx.beginPath(); ctx.moveTo(s * 0.2, 0); ctx.lineTo(-s * 0.7, -s * 0.55);
+    ctx.lineTo(-s * 0.7, s * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // body
+    ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // eye
+    ctx.beginPath(); ctx.arc(s * 0.5, -s * 0.12, s * 0.16, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(s * 0.54, -s * 0.12, s * 0.07, 0, Math.PI * 2);
+    ctx.fillStyle = '#10222f'; ctx.fill();
+    ctx.restore();
+  }
+
+  // Seaweed: fixed positions along the sea floor, swaying
+  const weeds = [];
+  function makeWeeds() {
+    weeds.length = 0;
+    const n = Math.max(6, Math.round(W / 90));
+    for (let i = 0; i < n; i++) {
+      weeds.push({ x: (i + 0.5) * W / n + rnd(-20, 20), h: rnd(80, 170) * Math.min(1, W / 700 + 0.4),
+                   phase: Math.random() * 6, color: i % 2 ? '#2e9e5b' : '#48c177' });
+    }
+  }
+  makeWeeds();
+  window.addEventListener('resize', makeWeeds);
+
+  function drawSeaFloor() {
+    ctx.fillStyle = '#0d3b52';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H - 18 - Math.sin(x * 0.02) * 8);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  }
+
+  function drawWeed(w) {
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const off of [-9, 0, 9]) {
+      const h = w.h * (off === 0 ? 1 : 0.7);
+      ctx.beginPath();
+      const segs = 8;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const x = w.x + off + Math.sin(time * 1.4 + w.phase + t * 2.5) * 14 * t;
+        const y = H - 12 - h * t;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = '#10222f'; ctx.lineWidth = 10; ctx.stroke();
+      ctx.strokeStyle = w.color; ctx.lineWidth = 6; ctx.stroke();
+    }
+  }
+
+  function drawOctopus() {
+    const s = Math.min(W, H) * 0.1 + 24;
+    const x = W * 0.78, y = H - s * 1.25 + Math.sin(time * 1.2) * 6;
+    ctx.save(); ctx.translate(x, y);
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#10222f';
+    // tentacles
+    for (let i = 0; i < 6; i++) {
+      const bx = (i - 2.5) * s * 0.32;
+      ctx.beginPath(); ctx.moveTo(bx, s * 0.3);
+      for (let t = 1; t <= 6; t++) {
+        const k = t / 6;
+        ctx.lineTo(bx * (1 + k * 0.5) + Math.sin(time * 2.2 + i + k * 3) * s * 0.12 * k,
+                   s * 0.3 + k * s * 0.8);
+      }
+      ctx.lineWidth = s * 0.17 + 5; ctx.strokeStyle = '#10222f'; ctx.stroke();
+      ctx.lineWidth = s * 0.17; ctx.strokeStyle = '#e0568a'; ctx.stroke();
+    }
+    ctx.lineWidth = 3; ctx.strokeStyle = '#10222f';
+    // head
+    ctx.beginPath(); ctx.ellipse(0, -s * 0.15, s * 0.7, s * 0.75, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#e0568a'; ctx.fill(); ctx.stroke();
+    // spots
+    ctx.fillStyle = '#c23e72';
+    for (const [dx, dy] of [[-0.3, -0.6], [0.2, -0.7], [0.4, -0.4]]) {
+      ctx.beginPath(); ctx.arc(dx * s, dy * s, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    }
+    // eyes follow the diver
+    const lx = Math.max(-1, Math.min(1, (diver.x - x) / 300));
+    const ly = Math.max(-1, Math.min(1, (diver.y - y) / 300));
+    for (const ex of [-0.25, 0.25]) {
+      ctx.beginPath(); ctx.arc(ex * s, -s * 0.05, s * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex * s + lx * s * 0.06, -s * 0.05 + ly * s * 0.06, s * 0.07, 0, Math.PI * 2);
+      ctx.fillStyle = '#10222f'; ctx.fill();
+    }
+    // smile
+    ctx.beginPath(); ctx.arc(0, s * 0.1, s * 0.12, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function updateFish(dt) {
+    for (let i = fish.length - 1; i >= 0; i--) {
+      const f = fish[i];
+      f.x += f.dir * f.speed * dt;
+      if (f.x < -100 || f.x > W + 100) { fish.splice(i, 1); spawnFish(false); }
+    }
+  }
+
   function draw(size) {
     drawBackground();
+    for (const f of fish) drawFish(f);
+    drawSeaFloor();
+    for (const w of weeds) drawWeed(w);
+    drawOctopus();
     drawBubbles();
     drawDiver(size);
   }
